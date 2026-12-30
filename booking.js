@@ -1,0 +1,51 @@
+// Liest Name, Preis, Daten und Fristen aus einem kopierten Booking-Text (Bestätigung oder Inserat).
+function leseBooking(text,jahr){
+const t=text.replace(/[\u00a0\u202f\u2009]/g,' ').replace(/[\u200b\u200e\u200f\u2060]/g,'').replace(/\r/g,''),L=t.split('\n').map(x=>x.trim()).filter(Boolean);
+const M={jan:1,feb:2,'mär':3,mar:3,mrz:3,apr:4,mai:5,may:5,jun:6,jul:7,aug:8,sep:9,okt:10,oct:10,nov:11,dez:12,dec:12},p=n=>String(n).padStart(2,'0');
+const mk=(y,m,d)=>{y=+(y||jahr);m=+m;d=+d;const x=new Date(Date.UTC(y,m-1,d));return y>2000&&x.getUTCMonth()===m-1&&x.getUTCDate()===d?`${y}-${p(m)}-${p(d)}`:''};
+const mon='(jan|feb|mär|mar|mrz|apr|mai|may|jun|jul|aug|sep|okt|oct|nov|dez|dec)[a-zä]*\\.?';
+const RX=[[/\b(\d{4})-(\d\d)-(\d\d)\b/g,m=>mk(m[1],m[2],m[3])],[/\b(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})\b/g,m=>mk(m[3],m[2],m[1])],
+ [new RegExp('\\b(\\d{1,2})\\.?\\s+'+mon+'(?![a-zä])(?:,?\\s+(\\d{4}))?','gi'),m=>mk(m[3],M[m[2].toLowerCase()],m[1])],
+ [new RegExp('\\b'+mon+'\\s+(\\d{1,2})(?!\\d)(?:,?\\s+(\\d{4}))?','gi'),m=>mk(m[3],M[m[1].toLowerCase()],m[2])]];
+const dates=s=>{const o=[];for(const [r,f] of RX)for(const m of s.matchAll(r)){const d=f(m);if(d&&!o.some(x=>m.index<x.e&&m.index+m[0].length>x.i))o.push({i:m.index,e:m.index+m[0].length,d})}return o.sort((a,b)=>a.i-b.i).map(x=>x.d)};
+const N=s=>+(/,\d{1,2}$/.test(s)?s.replace(/\./g,'').replace(',','.'):/^\d{1,3}(\.\d{3})+$/.test(s)?s.replace(/\./g,''):s.replace(/,/g,''));
+const amounts=(s,c)=>[...s.matchAll(new RegExp(`(?:${c})\\s*(\\d[\\d.,]*\\d|\\d)|(\\d[\\d.,]*\\d|\\d)\\s*(?:${c})(?![A-Za-z])`,'g'))].map(m=>N(m[1]||m[2])).filter(isFinite);
+const less=d=>{const x=new Date(d+'T00:00Z');x.setUTCDate(x.getUTCDate()-1);return x.toISOString().slice(0,10)};
+const r={title:'',total:null,prices:[],from:'',to:'',pay:'',cancel:'',url:'',ref:'',zar:null,booked:false,onsite:false,many:false};
+const u=/https?:\/\/[^\s<>"]*booking\.com\/[^\s<>"]*/i.exec(t),slug=u&&/\/hotel\/[a-z]{2}\/([a-z0-9-]+)/i.exec(u[0]);
+if(u){const q=k=>new RegExp('[?&;]'+k+'=(\\d{4}-\\d\\d-\\d\\d)').exec(u[0])?.[1]||'';r.from=q('checkin');r.to=q('checkout');
+ r.url=(slug?u[0].split(/[?#]/)[0]:u[0]).replace(/^http:/,'https:');if(slug&&r.from&&r.to)r.url+=`?checkin=${r.from}&checkout=${r.to}`}
+// Reisedaten
+const near=re=>{for(let i=0;i<L.length;i++)if(re.test(L[i])&&!/storn|cancel/i.test(L[i])){for(let j=i;j<i+3&&j<L.length;j++){const d=dates(L[j]);if(d.length)return d}}return[]};
+const a=near(/anreise|check-?in|arrival/i),b=near(/abreise|check-?out|departure/i);
+r.from||=a[0]||'';r.to||=(b.length>1&&b[0]===r.from?b[1]:b[0])||a[1]||'';
+if(r.to&&r.from&&r.to<=r.from)r.to='';
+const nm=/(\d+)\s*(?:Nächte|Nacht\b|nights?\b)/i.exec(t),nights=r.from&&r.to?Math.round((Date.parse(r.to)-Date.parse(r.from))/864e5):nm?+nm[1]:null;
+if(r.from&&!r.to&&nights){const x=new Date(r.from+'T00:00Z');x.setUTCDate(x.getUTCDate()+nights);r.to=x.toISOString().slice(0,10)}
+// Preise: jede Zeile mit Betrag bekommt Punkte, die beste gewinnt
+const P=[];L.forEach((x,i)=>{const good=/gesamt|endpreis|total|summe|aktueller preis|current price|(preis|price) (für|for) \d|you'll pay|sie zahlen/i,bad=/pro nacht|per night|\/\s?nacht|steuer|gebühr|\btax|fees|storn|cancel|kaution|deposit|reinigung|cleaning|ursprünglich|original|statt|spar|rabatt|discount|guthaben|kinder|frühstück|breakfast|zusatzbett|pro person/i;
+ const A=amounts(x,'€|EUR').filter(n=>n>=10);if(!A.length)return;const h=amounts(L[i-1]||'','€|EUR').length?'':L[i-1]||'';
+ const night=/pro nacht|per night|\/\s?nacht/i.test(x)&&!good.test(x);let s=(good.test(x)?5:good.test(h)?4:0)-(bad.test(x)?6:!good.test(x)&&bad.test(h)&&h.length<60?4:0);
+ // "Ursprünglicher Preis € 450 Aktueller Preis € 372" in einer Zeile: der letzte Betrag zählt
+ const cur=/(?:aktueller preis|current price)\D{0,12}([\d.,]*\d)/i.exec(x);
+ if(cur)P.push({n:N(cur[1]),s:7,i});else A.forEach(n=>P.push(night&&nights?{n:Math.round(n*nights*100)/100,s:-1,i}:{n,s,i}))});
+P.sort((x,y)=>y.s-x.s||x.i-y.i);r.prices=[...new Set(P.filter(x=>x.s>-4).map(x=>x.n))].slice(0,6);
+if(P.length){r.total=P[0].n;r.many=new Set(P.filter(x=>x.s===P[0].s).map(x=>x.n)).size>1}
+else r.zar=Math.max(0,...amounts(t,'ZAR|\\bR'))||null;
+// Fristen
+let best=0;L.forEach((x,i)=>{const own=/storn|cancel/i.test(x),ctx=own||L.slice(Math.max(0,i-3),i).some(y=>/stornierungs(kosten|bedingungen|gebühr)|cancellation (cost|fee|policy)/i.test(y));if(!ctx)return;
+ const d=dates(x);if(!d.length||/^(ab|from)\b/i.test(x)||/anreise|abreise|check-/i.test(x))return;
+ const free=/kostenlos|free|(€|EUR)\s*0(?![\d.,]*[1-9])|(^|\s)0([.,]00)?\s*(€|EUR)/i.test(x),s=free?3:own?2:1;if(/nicht kostenlos|non-refundable/i.test(x))return;
+ if(s>best){best=s;r.cancel=/\b(vor|before)\b/i.test(x)&&!/\b(bis|until)\b/i.test(x)?less(d[0]):d[0]}});
+for(const x of L)if(!r.pay&&/zahl|abgebucht|abbuch|belastet|fällig|charged|payment|you'll pay|due/i.test(x)&&!/storn|cancel|keine vorauszahlung|no prepayment/i.test(x)){const d=dates(x);if(d.length)r.pay=d[0]}
+if(/zahl\w*\s+(?:sie\s+)?(?:direkt\s+)?(?:in|bei|an) der unterkunft|bezahlen sie (?:direkt )?in der unterkunft|zahlung vor ort|pay at the property|bei der anreise bezahl/i.test(t)){r.onsite=true;r.pay||=r.from}
+// Buchungsnummer und Name
+r.ref=/(?:Buchungsnummer|Bestätigungsnummer|Booking number|Confirmation(?: number)?)\s*:?\s*([\d.]{8,14})/i.exec(t)?.[1].replace(/\./g,'')||'';
+r.booked=!!r.ref||/buchung (?:in .+ )?ist bestätigt|booking (?:in .+ )?is confirmed/i.test(t);
+const clean=s=>s.replace(/^\W+/,'').replace(/^[„"“]|[“"”]$/g,'').trim(),key=s=>s.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g,'');
+const pats=[/Die Unterkunft (.{3,90}?)\s+erwartet Sie/i,/(?:confirmed at|bestätigt:)\s*(.{3,90})/i,/(.{3,90}?) is expecting you/i,/(?:Name der Unterkunft|Property name)\s*:?\s*(.{3,90})/i,/(?:^|\n)(.{3,90}?) \([^)\n]+\),[^\n]*(?:Angebote|deals)/i,/Aufenthalt in der Unterkunft (.{3,90}?)(?: bezahlen|[.\n])/i];
+for(const x of pats){const m=x.exec(t);if(m&&!/https?:/.test(m[1])){r.title=clean(m[1]);break}}
+if(!r.title&&slug){const k=key(slug[1]);r.title=L.find(x=>x.length<90&&key(x).length>3&&(key(x)===k||key(x).startsWith(k)||k.startsWith(key(x))&&key(x).length>k.length*.6))||slug[1].replace(/-/g,' ').replace(/\b[a-z]/g,c=>c.toUpperCase())}
+if(!r.title&&L.length<40)r.title=L.find(x=>x.length>3&&x.length<90&&!dates(x).length&&!/https?:|€|EUR|ZAR|storn|cancel|zahl|nächte|nacht\b|night|check-|anreise|abreise|booking|buchung|vielen dank|thank|hallo|guten tag|pin|bestätig|zum hauptinhalt|anmelden|registrieren|bewertung|preis|^\W*\d/i.test(x))||'';
+return r}
+if(typeof module!=='undefined')module.exports=leseBooking;
