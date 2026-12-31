@@ -76,12 +76,13 @@ r.pin=cap(/\bPIN(?:[ -]?code)?\s*:?\s*(\d{4})\b/i);
 // Die Adresse läuft in Bildern über mehrere Zeilen und enthält Reste der Datumskacheln
 {const m=/(?:^|\n)[^\n]{0,14}?(?:Adresse|Address)\s*:?\s*([\s\S]{8,260}?)(?=\n[^\n]{0,14}?(?:Telefon|Phone|Tel\.|GPS|E-?Mail)|$|\n\s*\n\s*\n)/i.exec(t);
  const more=m&&/\n[^\n]{0,14}?(?:Telefon|Phone|Tel\.|GPS|E-?Mail)/i.test(t.slice(m.index+m[0].length,m.index+m[0].length+24)),raw=m?(more?m[1]:m[1].split('\n')[0]):'';
- r.addr=raw.split('\n').map(x=>x.replace(new RegExp('(?:\\s+(?:'+md+'|\\d\\s*/\\s*\\d|(?:mon|tues|wednes|thurs|fri|satur|sun)day|check-?\\w*|units?|nights?|rooms?))+\\s*$','i'),'').replace(/(?:\s+\d{1,2}){2}\s*$/,'').trim()).filter(Boolean).join(' ').slice(0,160)}
+ r.addr=raw.split('\n').map(x=>x.replace(new RegExp('(?:\\s+(?:'+md+'|\\d\\s*/\\s*\\d|(?:mon|tues|wednes|thurs|fri|satur|sun)day|check-?\\w*|units?|nights?|rooms?))+\\s*$','i'),'').replace(/(?:\s+\d{1,2}){2}\s*$/,'').trim()).filter(Boolean).join(' ').replace(/(South Africa|Südafrika)\b.*$/i,'$1').slice(0,160)}
 r.tel=cap(/(?:Telefon(?:nummer)?|Phone(?: number)?|Tel\.?)\s*:?\s*(\+?\d[\d ()/-]{6,20}\d)/i);
 r.mail=cap(/(?:E-?Mail)\s*:?\s*([\w.+-]+@[\w.-]+\.[a-z]{2,})/i);
 r.room=cap(/(?:^|\n)\s*(?:Zimmertyp|Room type|Ihr Zimmer|Your room|Unterkunftstyp)\s*:?\s*\n?\s*([^\n]{4,90})/i);
 if(!r.room){const g=L.findIndex(x=>/^(?:Guest name|Name des Gastes|Gast(?:name)?)\s*:/i.test(x));if(g>0)r.room=L.slice(Math.max(0,g-6),g).reverse().find(x=>x.length<70&&!/[:.]$/.test(x)&&/room|zimmer|suite|apartment|studio|cottage|chalet|bungalow|villa|tent|zelt/i.test(x))||''}
 {const two=/(\d\d:\d\d)\s*[-–]\s*\d\d:\d\d[^\n\d]{0,8}(?:\d\d:\d\d)\s*[-–]\s*(\d\d:\d\d)/.exec(t);if(two){r.checkin=two[1];r.checkout=two[2]}}
+if(!r.checkin){const T=[...t.matchAll(/(\d\d:\d\d)\s*[-–]\s*(\d\d:\d\d)/g)];if(T.length===2&&T[0][1]>='12:00'&&T[1][2]<='14:00'){r.checkin=T[0][1];r.checkout=T[1][2]}}
 if(!r.checkin){const h=new RegExp(IN,'i').exec(t),w=h?t.slice(h.index,h.index+600):'',T=[...w.matchAll(/(\d{1,2}:\d\d)(?:\s*uhr)?(?:\s*(?:[-–]|to|bis)\s*(\d{1,2}:\d\d))?/gi)].map(m=>[m[1],m[2]||m[1]].map(x=>x.padStart(5,'0')));
  if(T[0]&&!/[ap]m\b/i.test(w)){r.checkin=T[0][0];if(T[1]&&T[1][1]<='14:00')r.checkout=T[1][1]}}
 r.booked=!!r.ref||/buchung (?:in .+ )?ist bestätigt|booking (?:in .+ )?is confirmed/i.test(t);
