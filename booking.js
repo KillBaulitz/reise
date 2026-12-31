@@ -11,7 +11,7 @@ const dates=s=>{const o=[];for(const [r,f] of RX)for(const m of s.matchAll(r)){c
 const N=s=>+(/,\d{1,2}$/.test(s)?s.replace(/\./g,'').replace(',','.'):/^\d{1,3}(\.\d{3})+$/.test(s)?s.replace(/\./g,''):s.replace(/,/g,''));
 const amounts=(s,c)=>[...s.matchAll(new RegExp(`(?:${c})\\s*(\\d[\\d.,]*\\d|\\d)|(\\d[\\d.,]*\\d|\\d)\\s*(?:${c})(?![A-Za-z])`,'g'))].map(m=>N(m[1]||m[2])).filter(isFinite);
 const less=d=>{const x=new Date(d+'T00:00Z');x.setUTCDate(x.getUTCDate()-1);return x.toISOString().slice(0,10)};
-const r={burl:'',title:'',total:null,prices:[],from:'',to:'',pay:'',cancel:'',url:'',ref:'',zar:null,booked:false,onsite:false,many:false,food:'',refund:'',how:'',tax:null,local:null,anytime:false};
+const r={pin:'',addr:'',tel:'',mail:'',room:'',checkin:'',checkout:'',burl:'',title:'',total:null,prices:[],from:'',to:'',pay:'',cancel:'',url:'',ref:'',zar:null,booked:false,onsite:false,many:false,food:'',refund:'',how:'',tax:null,local:null,anytime:false};
 const U=[...t.matchAll(/https?:\/\/[^\s<>"]*booking\.com\/[^\s<>"]*/gi)],own=x=>/\/\/secure\.|confirmation|myreserv|mybooking|mytrips/i.test(x[0]),u=U.find(x=>/\/hotel\//i.test(x[0]))||U.find(x=>!own(x)),bu=U.find(own),slug=u&&/\/hotel\/[a-z]{2}\/([a-z0-9-]+)/i.exec(u[0]);
 if(bu)r.burl=bu[0].replace(/^http:/,'https:');
 if(u){const q=k=>new RegExp('[?&;]'+k+'=(\\d{4}-\\d\\d-\\d\\d)').exec(u[0])?.[1]||'';r.from=q('checkin');r.to=q('checkout');
@@ -66,6 +66,15 @@ r.anytime=/(?:prepayment|vorauszahlung)[^.]{0,60}(?:at any time|jederzeit)|(?:je
 for(const k of ['cancel','pay'])if(r.from&&r[k]>r.to&&r.to)r[k]=(+r[k].slice(0,4)-1)+r[k].slice(4);
 // Buchungsnummer und Name
 r.ref=/(?:Buchungsnummer|Bestätigungsnummer|Booking number|Confirmation(?: number)?)\s*:?\s*([\d.]{8,14})/i.exec(t)?.[1].replace(/\./g,'')||'';
+// Kontakt, Zimmer und Uhrzeiten für die Buchungsseite
+const cap=x=>x.exec(t)?.[1].trim()||'';
+r.pin=cap(/\bPIN(?:[ -]?code)?\s*:?\s*(\d{4})\b/i);
+r.addr=cap(/(?:^|\n)\s*(?:Adresse|Address)\s*:?\s*\n?\s*([^\n]{8,140})/i);
+r.tel=cap(/(?:Telefon(?:nummer)?|Phone(?: number)?|Tel\.?)\s*:?\s*(\+?\d[\d ()/-]{6,20}\d)/i);
+r.mail=cap(/(?:E-?Mail)\s*:?\s*([\w.+-]+@[\w.-]+\.[a-z]{2,})/i);
+r.room=cap(/(?:^|\n)\s*(?:Zimmertyp|Room type|Ihr Zimmer|Your room|Unterkunftstyp)\s*:?\s*\n?\s*([^\n]{4,90})/i);
+{const h=new RegExp(IN,'i').exec(t),w=h?t.slice(h.index,h.index+600):'',T=[...w.matchAll(/(\d{1,2}:\d\d)(?:\s*uhr)?(?:\s*(?:[-–]|to|bis)\s*(\d{1,2}:\d\d))?/gi)].map(m=>[m[1],m[2]||m[1]].map(x=>x.padStart(5,'0')));
+ if(T[0]&&!/[ap]m\b/i.test(w)){r.checkin=T[0][0];if(T[1]&&T[1][1]<='14:00')r.checkout=T[1][1]}}
 r.booked=!!r.ref||/buchung (?:in .+ )?ist bestätigt|booking (?:in .+ )?is confirmed/i.test(t);
 const clean=s=>s.replace(/^\W+/,'').replace(/^[„"“]|[“"”]$/g,'').trim(),key=s=>s.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g,'');
 const flat=t.replace(/\s+/g,' ').replace(/’/g,"'");
