@@ -11,8 +11,9 @@ const dates=s=>{const o=[];for(const [r,f] of RX)for(const m of s.matchAll(r)){c
 const N=s=>+(/,\d{1,2}$/.test(s)?s.replace(/\./g,'').replace(',','.'):/^\d{1,3}(\.\d{3})+$/.test(s)?s.replace(/\./g,''):s.replace(/,/g,''));
 const amounts=(s,c)=>[...s.matchAll(new RegExp(`(?:${c})\\s*(\\d[\\d.,]*\\d|\\d)|(\\d[\\d.,]*\\d|\\d)\\s*(?:${c})(?![A-Za-z])`,'g'))].map(m=>N(m[1]||m[2])).filter(isFinite);
 const less=d=>{const x=new Date(d+'T00:00Z');x.setUTCDate(x.getUTCDate()-1);return x.toISOString().slice(0,10)};
-const r={title:'',total:null,prices:[],from:'',to:'',pay:'',cancel:'',url:'',ref:'',zar:null,booked:false,onsite:false,many:false,food:'',refund:'',how:'',tax:null,local:null,anytime:false};
-const u=/https?:\/\/[^\s<>"]*booking\.com\/[^\s<>"]*/i.exec(t),slug=u&&/\/hotel\/[a-z]{2}\/([a-z0-9-]+)/i.exec(u[0]);
+const r={burl:'',title:'',total:null,prices:[],from:'',to:'',pay:'',cancel:'',url:'',ref:'',zar:null,booked:false,onsite:false,many:false,food:'',refund:'',how:'',tax:null,local:null,anytime:false};
+const U=[...t.matchAll(/https?:\/\/[^\s<>"]*booking\.com\/[^\s<>"]*/gi)],own=x=>/\/\/secure\.|confirmation|myreserv|mybooking|mytrips/i.test(x[0]),u=U.find(x=>/\/hotel\//i.test(x[0]))||U.find(x=>!own(x)),bu=U.find(own),slug=u&&/\/hotel\/[a-z]{2}\/([a-z0-9-]+)/i.exec(u[0]);
+if(bu)r.burl=bu[0].replace(/^http:/,'https:');
 if(u){const q=k=>new RegExp('[?&;]'+k+'=(\\d{4}-\\d\\d-\\d\\d)').exec(u[0])?.[1]||'';r.from=q('checkin');r.to=q('checkout');
  r.url=(slug?u[0].split(/[?#]/)[0]:u[0]).replace(/^http:/,'https:');if(slug&&r.from&&r.to)r.url+=`?checkin=${r.from}&checkout=${r.to}`}
 // Reisedaten
