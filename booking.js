@@ -24,6 +24,9 @@ if(!r.from){const one=k=>{const m=new RegExp(k+'\\s*:?\\s*(\\d{1,2})\\.?\\s*\\n\
  else{const h=new RegExp(IN+'\\s+'+OUT,'i').exec(t);if(h){const w=t.slice(h.index,h.index+500),ms=new RegExp('\\b'+md+'\\s+'+md+'\\b','i').exec(w),
   ds=/(?:^|\s)(\d{1,2})[ \t\n]+(\d{1,2})[ \t\n]+\d{1,2}\s*\/\s*\d{1,2}(?!\d)/.exec(w)||/(?:^|\n)\s*(\d{1,2})\s+(\d{1,2})\s*(?=\n)/.exec(w);
   if(ms&&ds){r.from=mk(0,M[ms[1].toLowerCase()],ds[1]);r.to=mk(0,M[ms[2].toLowerCase()],ds[2])}}}}
+// Aus Bildern gelesen stehen beide Kacheln oft in einer Zeile: "... 18 21" und darunter "MARCH MARCH"
+if(!r.from){const m=new RegExp('\\b'+md+'\\s+'+md+'\\b','i').exec(t),w=m&&t.slice(Math.max(0,m.index-400),m.index),d=w&&/(?:^|\s)(\d{1,2})\s+(\d{1,2})[ \t]*\n/.exec(w);
+ if(d){const f=mk(0,M[m[1].toLowerCase()],d[1]),o=mk(0,M[m[2].toLowerCase()],d[2]);if(f&&o>f){r.from=f;r.to=o}}}
 const near=re=>{for(let i=0;i<L.length;i++)if(re.test(L[i])&&!/storn|cancel/i.test(L[i])){for(let j=i;j<i+3&&j<L.length;j++){const d=dates(L[j]);if(d.length)return d}}return[]};
 const a=near(/anreise|check-?in|arrival/i),b=near(/abreise|check-?out|departure/i);
 r.from||=a[0]||'';r.to||=(b.length>1&&b[0]===r.from?b[1]:b[0])||a[1]||'';
@@ -62,6 +65,7 @@ if(r.refund==='no')r.cancel='';
 r.how=r.onsite?'site':first([['site',/no prepayment|keine vorauszahlung|pay at (?:the )?property|you'll pay when you stay/i],['ahead',/prepay|pay in advance|pay now|pay online|vorauszahlung|im voraus|jetzt bezahlen|online (?:be)?zahlen|abgebucht|will be charged/i]]);
 if(r.how==='site')r.pay||=r.from;
 r.anytime=/(?:prepayment|vorauszahlung)[^.]{0,60}(?:at any time|jederzeit)|(?:jederzeit|at any time)[^.]{0,60}(?:abgebucht|vorauszahlung|prepayment)/i.test(t);
+if(r.anytime&&!r.pay)r.how='any';
 // Fristen ohne Jahr, die nach der Anreise lägen, gehören ins Vorjahr
 for(const k of ['cancel','pay'])if(r.from&&r[k]>r.to&&r.to)r[k]=(+r[k].slice(0,4)-1)+r[k].slice(4);
 // Buchungsnummer und Name
@@ -69,11 +73,16 @@ r.ref=/(?:Buchungsnummer|Bestätigungsnummer|Booking number|Confirmation(?: numb
 // Kontakt, Zimmer und Uhrzeiten für die Buchungsseite
 const cap=x=>x.exec(t)?.[1].trim()||'';
 r.pin=cap(/\bPIN(?:[ -]?code)?\s*:?\s*(\d{4})\b/i);
-r.addr=cap(/(?:^|\n)\s*(?:Adresse|Address)\s*:?\s*\n?\s*([^\n]{8,140})/i);
+// Die Adresse läuft in Bildern über mehrere Zeilen und enthält Reste der Datumskacheln
+{const m=/(?:^|\n)[^\n]{0,14}?(?:Adresse|Address)\s*:?\s*([\s\S]{8,260}?)(?=\n[^\n]{0,14}?(?:Telefon|Phone|Tel\.|GPS|E-?Mail)|$|\n\s*\n\s*\n)/i.exec(t);
+ const more=m&&/\n[^\n]{0,14}?(?:Telefon|Phone|Tel\.|GPS|E-?Mail)/i.test(t.slice(m.index+m[0].length,m.index+m[0].length+24)),raw=m?(more?m[1]:m[1].split('\n')[0]):'';
+ r.addr=raw.split('\n').map(x=>x.replace(new RegExp('(?:\\s+(?:'+md+'|\\d\\s*/\\s*\\d|(?:mon|tues|wednes|thurs|fri|satur|sun)day|check-?\\w*|units?|nights?|rooms?))+\\s*$','i'),'').replace(/(?:\s+\d{1,2}){2}\s*$/,'').trim()).filter(Boolean).join(' ').slice(0,160)}
 r.tel=cap(/(?:Telefon(?:nummer)?|Phone(?: number)?|Tel\.?)\s*:?\s*(\+?\d[\d ()/-]{6,20}\d)/i);
 r.mail=cap(/(?:E-?Mail)\s*:?\s*([\w.+-]+@[\w.-]+\.[a-z]{2,})/i);
 r.room=cap(/(?:^|\n)\s*(?:Zimmertyp|Room type|Ihr Zimmer|Your room|Unterkunftstyp)\s*:?\s*\n?\s*([^\n]{4,90})/i);
-{const h=new RegExp(IN,'i').exec(t),w=h?t.slice(h.index,h.index+600):'',T=[...w.matchAll(/(\d{1,2}:\d\d)(?:\s*uhr)?(?:\s*(?:[-–]|to|bis)\s*(\d{1,2}:\d\d))?/gi)].map(m=>[m[1],m[2]||m[1]].map(x=>x.padStart(5,'0')));
+if(!r.room){const g=L.findIndex(x=>/^(?:Guest name|Name des Gastes|Gast(?:name)?)\s*:/i.test(x));if(g>0)r.room=L.slice(Math.max(0,g-6),g).reverse().find(x=>x.length<70&&!/[:.]$/.test(x)&&/room|zimmer|suite|apartment|studio|cottage|chalet|bungalow|villa|tent|zelt/i.test(x))||''}
+{const two=/(\d\d:\d\d)\s*[-–]\s*\d\d:\d\d[^\n\d]{0,8}(?:\d\d:\d\d)\s*[-–]\s*(\d\d:\d\d)/.exec(t);if(two){r.checkin=two[1];r.checkout=two[2]}}
+if(!r.checkin){const h=new RegExp(IN,'i').exec(t),w=h?t.slice(h.index,h.index+600):'',T=[...w.matchAll(/(\d{1,2}:\d\d)(?:\s*uhr)?(?:\s*(?:[-–]|to|bis)\s*(\d{1,2}:\d\d))?/gi)].map(m=>[m[1],m[2]||m[1]].map(x=>x.padStart(5,'0')));
  if(T[0]&&!/[ap]m\b/i.test(w)){r.checkin=T[0][0];if(T[1]&&T[1][1]<='14:00')r.checkout=T[1][1]}}
 r.booked=!!r.ref||/buchung (?:in .+ )?ist bestätigt|booking (?:in .+ )?is confirmed/i.test(t);
 const clean=s=>s.replace(/^\W+/,'').replace(/^[„"“]|[“"”]$/g,'').trim(),key=s=>s.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g,'');
