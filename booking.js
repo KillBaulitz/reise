@@ -11,7 +11,7 @@ const dates=s=>{const o=[];for(const [r,f] of RX)for(const m of s.matchAll(r)){c
 const N=s=>+(/,\d{1,2}$/.test(s)?s.replace(/\./g,'').replace(',','.'):/^\d{1,3}(\.\d{3})+$/.test(s)?s.replace(/\./g,''):s.replace(/,/g,''));
 const amounts=(s,c)=>[...s.matchAll(new RegExp(`(?:${c})\\s*(\\d[\\d.,]*\\d|\\d)|(\\d[\\d.,]*\\d|\\d)\\s*(?:${c})(?![A-Za-z])`,'g'))].map(m=>N(m[1]||m[2])).filter(isFinite);
 const less=d=>{const x=new Date(d+'T00:00Z');x.setUTCDate(x.getUTCDate()-1);return x.toISOString().slice(0,10)};
-const r={pin:'',addr:'',tel:'',mail:'',room:'',checkin:'',checkout:'',burl:'',title:'',total:null,prices:[],from:'',to:'',pay:'',cancel:'',url:'',ref:'',zar:null,booked:false,onsite:false,many:false,food:'',refund:'',how:'',tax:null,local:null,anytime:false};
+const r={pin:'',addr:'',tel:'',mail:'',room:'',checkin:'',checkout:'',burl:'',title:'',total:null,prices:[],from:'',to:'',pay:'',cancel:'',url:'',ref:'',zar:null,booked:false,onsite:false,many:false,food:'',refund:'',how:'',tax:null,local:null,anytime:false,sure:false};
 const U=[...t.matchAll(/https?:\/\/[^\s<>"]*booking\.com\/[^\s<>"]*/gi)],own=x=>/\/\/secure\.|confirmation|myreserv|mybooking|mytrips/i.test(x[0]),u=U.find(x=>/\/hotel\//i.test(x[0]))||U.find(x=>!own(x)),bu=U.find(own),slug=u&&/\/hotel\/[a-z]{2}\/([a-z0-9-]+)/i.exec(u[0]);
 if(bu)r.burl=bu[0].replace(/^http:/,'https:');
 if(u){const q=k=>new RegExp('[?&;]'+k+'=(\\d{4}-\\d\\d-\\d\\d)').exec(u[0])?.[1]||'';r.from=q('checkin');r.to=q('checkout');
@@ -27,6 +27,9 @@ if(!r.from){const one=k=>{const m=new RegExp(k+'\\s*:?\\s*(\\d{1,2})\\.?\\s*\\n\
 // Aus Bildern gelesen stehen beide Kacheln oft in einer Zeile: "... 18 21" und darunter "MARCH MARCH"
 if(!r.from){const m=new RegExp('\\b'+md+'\\s+'+md+'\\b','i').exec(t),w=m&&t.slice(Math.max(0,m.index-400),m.index),d=w&&/(?:^|\s)(\d{1,2})\s+(\d{1,2})[ \t]*\n/.exec(w);
  if(d){const f=mk(0,M[m[1].toLowerCase()],d[1]),o=mk(0,M[m[2].toLowerCase()],d[2]);if(f&&o>f){r.from=f;r.to=o}}}
+// Ist nur ein Monat lesbar, bestätigen die Kachelzahlen und die Nächte zusammen das Datum
+if(!r.from){const h=new RegExp(IN+'\\s+'+OUT,'i').exec(t),w=h?t.slice(h.index,h.index+500):'',g=/(?:^|\s)(\d{1,2})[ \t]+(\d{1,2})[ \t]+\d{1,2}[ \t]*\/?[ \t]*(\d{1,2})[ \t]*(?=\n)/.exec(w),m=new RegExp('\\b'+md+'\\b','i').exec(w);
+ if(g&&m){const o=mk(0,M[m[1].toLowerCase()],g[2]),x=new Date(o+'T00:00Z');if(!isNaN(x)){x.setUTCDate(x.getUTCDate()-g[3]);if(+g[3]>0&&x.getUTCDate()===+g[1]){r.from=x.toISOString().slice(0,10);r.to=o}}}}
 const near=re=>{for(let i=0;i<L.length;i++)if(re.test(L[i])&&!/storn|cancel/i.test(L[i])){for(let j=i;j<i+3&&j<L.length;j++){const d=dates(L[j]);if(d.length)return d}}return[]};
 const a=near(/anreise|check-?in|arrival/i),b=near(/abreise|check-?out|departure/i);
 r.from||=a[0]||'';r.to||=(b.length>1&&b[0]===r.from?b[1]:b[0])||a[1]||'';
@@ -51,7 +54,7 @@ else r.zar=Math.max(0,...amounts(t,'ZAR|\\bR'))||null;
 let best=0;L.forEach((x,i)=>{const own=/storn|cancel/i.test(x),ctx=own||L.slice(Math.max(0,i-3),i).some(y=>/stornierungs(kosten|bedingungen|gebühr)|cancellation (cost|fee|policy)/i.test(y));if(!ctx)return;
  const d=dates(x);if(!d.length||/^(ab|from)\b/i.test(x)||/anreise|abreise|check-/i.test(x))return;
  const free=/kostenlos|free|(€|EUR|ZAR)\s*0(?![\d.,]*[1-9])|(^|\s)0([.,]00)?\s*(€|EUR)/i.test(x),s=free?3:own?2:1;if(/nicht kostenlos|non-refundable/i.test(x))return;
- if(s>best){best=s;r.cancel=/\b(vor|before)\b/i.test(x)&&!/\b(bis|until)\b/i.test(x)?less(d[0]):d[0]}});
+ if(s>best){best=s;r.cancel=/\b(vor|before)\b/i.test(x)&&!/\b(bis|until)\b|(?:vor|before) 23:59/i.test(x)?less(d[0]):d[0]}});
 for(const x of L)if(!r.pay&&/zahl|abgebucht|abbuch|belastet|fällig|charged|payment|you'll pay|due/i.test(x)&&!/storn|cancel|keine vorauszahlung|no prepayment/i.test(x)){const d=dates(x);if(d.length)r.pay=d[0]}
 if(/zahl\w*\s+(?:sie\s+)?(?:direkt\s+)?(?:in|bei|an) der unterkunft|bezahlen sie (?:direkt )?in der unterkunft|zahlung vor ort|pay at the property|bei der anreise bezahl/i.test(t)){r.onsite=true;r.pay||=r.from}
 // Frühstück, Stornierung und Zahlungsart: die erste Angabe im Text zählt
@@ -76,22 +79,26 @@ r.pin=cap(/\bPIN(?:[ -]?code)?\s*:?\s*(\d{4})\b/i);
 // Die Adresse läuft in Bildern über mehrere Zeilen und enthält Reste der Datumskacheln
 {const m=/(?:^|\n)[^\n]{0,14}?(?:Adresse|Address)\s*:?\s*([\s\S]{8,260}?)(?=\n[^\n]{0,14}?(?:Telefon|Phone|Tel\.|GPS|E-?Mail)|$|\n\s*\n\s*\n)/i.exec(t);
  const more=m&&/\n[^\n]{0,14}?(?:Telefon|Phone|Tel\.|GPS|E-?Mail)/i.test(t.slice(m.index+m[0].length,m.index+m[0].length+24)),raw=m?(more?m[1]:m[1].split('\n')[0]):'';
- r.addr=raw.split('\n').map(x=>x.replace(new RegExp('(?:\\s+(?:'+md+'|\\d\\s*/\\s*\\d|(?:mon|tues|wednes|thurs|fri|satur|sun)day|check-?\\w*|units?|nights?|rooms?))+\\s*$','i'),'').replace(/(?:\s+\d{1,2}){2}\s*$/,'').trim()).filter(Boolean).join(' ').replace(/(South Africa|Südafrika)\b.*$/i,'$1').slice(0,160)}
+ r.addr=raw.split('\n').map(x=>x.replace(new RegExp('(?:\\s+(?:'+md+'|\\d\\s*/\\s*\\d|(?:mon|tues|wednes|thurs|fri|satur|sun)day|check-?\\w*|units?|nights?|rooms?))+\\s*$','i'),'').replace(/(?:(?:\s+\d{1,2}){4}|(?:\s+\d{1,2}){2})\s*$/,'').trim()).filter(Boolean).join(' ').replace(/(South Africa|Südafrika)\b.*$/i,'$1').slice(0,160)}
 r.tel=cap(/(?:Telefon(?:nummer)?|Phone(?: number)?|Tel\.?)\s*:?\s*(\+?\d[\d ()/-]{6,20}\d)/i);
 r.mail=cap(/(?:E-?Mail)\s*:?\s*([\w.+-]+@[\w.-]+\.[a-z]{2,})/i);
 r.room=cap(/(?:^|\n)\s*(?:Zimmertyp|Room type|Ihr Zimmer|Your room|Unterkunftstyp)\s*:?\s*\n?\s*([^\n]{4,90})/i);
 if(!r.room){const g=L.findIndex(x=>/^(?:Guest name|Name des Gastes|Gast(?:name)?)\s*:/i.test(x));if(g>0)r.room=L.slice(Math.max(0,g-6),g).reverse().find(x=>x.length<70&&!/[:.]$/.test(x)&&/room|zimmer|suite|apartment|studio|cottage|chalet|bungalow|villa|tent|zelt/i.test(x))||''}
+r.room=r.room.replace(/\s+[^\p{L}\d\s]{1,3}$/u,'');
 {const two=/(\d\d:\d\d)\s*[-–]\s*\d\d:\d\d[^\n\d]{0,8}(?:\d\d:\d\d)\s*[-–]\s*(\d\d:\d\d)/.exec(t);if(two){r.checkin=two[1];r.checkout=two[2]}}
 if(!r.checkin){const T=[...t.matchAll(/(\d\d:\d\d)\s*[-–]\s*(\d\d:\d\d)/g)];if(T.length===2&&T[0][1]>='12:00'&&T[1][2]<='14:00'){r.checkin=T[0][1];r.checkout=T[1][2]}}
 if(!r.checkin){const h=new RegExp(IN,'i').exec(t),w=h?t.slice(h.index,h.index+600):'',T=[...w.matchAll(/(\d{1,2}:\d\d)(?:\s*uhr)?(?:\s*(?:[-–]|to|bis)\s*(\d{1,2}:\d\d))?/gi)].map(m=>[m[1],m[2]||m[1]].map(x=>x.padStart(5,'0')));
- if(T[0]&&!/[ap]m\b/i.test(w)){r.checkin=T[0][0];if(T[1]&&T[1][1]<='14:00')r.checkout=T[1][1]}}
+ if(T[0]&&!/\d\s*[ap]\.?m\b/i.test(w)){r.checkin=T[0][0];if(T[1]&&T[1][1]<='14:00')r.checkout=T[1][1]}}
 r.booked=!!r.ref||/buchung (?:in .+ )?ist bestätigt|booking (?:in .+ )?is confirmed/i.test(t);
 const clean=s=>s.replace(/^\W+/,'').replace(/^[„"“]|[“"”]$/g,'').trim(),key=s=>s.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g,'');
 const flat=t.replace(/\s+/g,' ').replace(/’/g,"'");
 const pats=[/Please inform (.{3,90}?)\s+(?:in advance\s+)?of your/i,/You'll pay (?!when)(.{3,90}?) in [A-Z]{3}\b/,/Bitte teilen Sie der Unterkunft (.{3,90}?) Ihre/i,/Die Unterkunft (.{3,90}?)\s+erwartet Sie/i,/(?:confirmed at|bestätigt:)\s*(.{3,90})/i,/(.{3,90}?) is expecting you/i,/(?:Name der Unterkunft|Property name)\s*:?\s*(.{3,90})/i,/(?:^|\n)(.{3,90}?) \([^)\n]+\),[^\n]*(?:Angebote|deals)/i,/Aufenthalt in der Unterkunft (.{3,90}?)(?: bezahlen|[.\n])/i];
 for(const x of pats){const m=x.exec(t)||x.exec(flat);if(m&&!/https?:/.test(m[1])){r.title=clean(m[1]);break}}
+// In der Druckansicht steht der Name direkt über der Adresse, in Bildern oft mit den Spaltentiteln in einer Zeile
+if(!r.title&&r.booked){const i=L.findIndex(x=>/^\W*(?:Adresse|Address)\s*:/i.test(x));if(i>0)for(const y of L.slice(Math.max(0,i-3),i).reverse()){const x=clean(y.replace(/\s*\b(?:check-?in|check-?out|anreise|abreise|units?|nights?|rooms?)\b.*$/i,''));if(x.length>2&&x.length<90&&/\p{L}{2}/u.test(x)&&!/booking\.com|confirmation|bestätigung|\bPIN\b|buchungsnummer|https?:/i.test(x)){r.title=x;break}}}
+r.sure=!!r.title;
 if(!r.title&&slug){const k=key(slug[1]);r.title=L.find(x=>x.length<90&&key(x).length>3&&(key(x)===k||key(x).startsWith(k)||k.startsWith(key(x))&&key(x).length>k.length*.6))||slug[1].replace(/-/g,' ').replace(/\b[a-z]/g,c=>c.toUpperCase())}
-const off=/\d:\d\d|^(from|until|ab|bis|total|your|ihre?|how|wie)\b|€|EUR|room|zimmer|entire|gesamte|included|booking\.com|suche|search|https?:/i;
+const off=/^\W*(?:adresse|address|phone|telefon|gps|important information|wichtige informationen|hotel policies|guest|gast)\b|hotel policies|\d:\d\d|^(from|until|ab|bis|total|your|ihre?|how|wie)\b|€|EUR|room|zimmer|entire|gesamte|included|booking\.com|suche|search|https?:/i;
 if(!r.title&&L.length<250)r.title=L.find(x=>x.length<70&&/\S\s+\S/.test(x)&&!off.test(x)&&!/[.!?:]$/.test(x)&&/\b(\w*hotel|lodge|apartments?|guest ?house|gästehaus|villa|cottage|suites?|manor|b&b|inn|house|haus|resort|retreat|hostel|boutique|residence|camp)\b/i.test(x))||'';
 if(!r.title&&L.length<40)r.title=L.find(x=>x.length>3&&x.length<90&&!off.test(x)&&!dates(x).length&&!/https?:|€|EUR|ZAR|storn|cancel|zahl|nächte|nacht\b|night|check-|anreise|abreise|booking|buchung|vielen dank|thank|hallo|guten tag|pin|bestätig|zum hauptinhalt|anmelden|registrieren|bewertung|preis|price|breakfast|frühstück|refund|included|taxes|adults|erwachsene|prepayment|review|^\W*\d/i.test(x))||'';
 return r}
